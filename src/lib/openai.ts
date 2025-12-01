@@ -1,39 +1,66 @@
-export async function analyzeFoodImage(imageBase64: string): Promise<{
-  name: string;
+import OpenAI from 'openai';
+
+const openai = new OpenAI({
+  apiKey: process.env.OPENAI_API_KEY,
+});
+
+export interface NutritionalInfo {
+  foodName: string;
   calories: number;
   protein: number;
   carbs: number;
   fat: number;
   fiber: number;
-  description: string;
-}> {
+  servingSize: string;
+  confidence: number;
+}
+
+export async function analyzeFoodImage(imageBase64: string): Promise<NutritionalInfo> {
   try {
-    const response = await fetch('/api/analyze-food', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ imageBase64 }),
+    const response = await openai.chat.completions.create({
+      model: "gpt-4o",
+      messages: [
+        {
+          role: "user",
+          content: [
+            {
+              type: "text",
+              text: `Analise esta imagem de comida e retorne as informações nutricionais em formato JSON. 
+              Seja preciso e detalhado. Retorne APENAS o JSON sem texto adicional.
+              Formato esperado:
+              {
+                "foodName": "nome do alimento",
+                "calories": número de calorias,
+                "protein": gramas de proteína,
+                "carbs": gramas de carboidratos,
+                "fat": gramas de gordura,
+                "fiber": gramas de fibra,
+                "servingSize": "tamanho da porção estimada",
+                "confidence": número de 0 a 100 indicando confiança na análise
+              }`
+            },
+            {
+              type: "image_url",
+              image_url: {
+                url: `data:image/jpeg;base64,${imageBase64}`
+              }
+            }
+          ]
+        }
+      ],
+      max_tokens: 500,
     });
 
-    if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.error || 'Falha ao analisar imagem');
+    const content = response.choices[0].message.content;
+    if (!content) {
+      throw new Error('Nenhuma resposta da API');
     }
 
-    const result = await response.json();
-    
-    return {
-      name: result.name || 'Comida Desconhecida',
-      calories: result.calories || 0,
-      protein: result.protein || 0,
-      carbs: result.carbs || 0,
-      fat: result.fat || 0,
-      fiber: result.fiber || 0,
-      description: result.description || 'Sem descrição disponível',
-    };
+    // Parse JSON da resposta
+    const nutritionalInfo = JSON.parse(content);
+    return nutritionalInfo;
   } catch (error) {
-    console.error('Erro ao analisar imagem de comida:', error);
-    throw error;
+    console.error('Erro ao analisar imagem:', error);
+    throw new Error('Falha ao analisar a imagem. Tente novamente.');
   }
 }

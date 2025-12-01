@@ -1,93 +1,89 @@
-import { MealAnalysis, UserProfile, Badge, DailyStats } from './types';
+export interface MealEntry {
+  id: string;
+  foodName: string;
+  calories: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  fiber: number;
+  servingSize: string;
+  imageUrl: string;
+  timestamp: number;
+  date: string;
+}
 
-// LocalStorage helpers for client-side data persistence
-export const storage = {
-  // Meals
-  getMeals: (): MealAnalysis[] => {
-    if (typeof window === 'undefined') return [];
-    const meals = localStorage.getItem('fitscan_meals');
-    return meals ? JSON.parse(meals) : [];
-  },
+export interface UserProfile {
+  name: string;
+  dailyCalorieGoal: number;
+  weight: number;
+  height: number;
+  age: number;
+}
 
-  saveMeal: (meal: MealAnalysis) => {
-    const meals = storage.getMeals();
-    meals.unshift(meal);
-    localStorage.setItem('fitscan_meals', JSON.stringify(meals));
-  },
+const MEALS_KEY = 'fitscan_meals';
+const PROFILE_KEY = 'fitscan_profile';
 
-  // Profile
-  getProfile: (): UserProfile | null => {
-    if (typeof window === 'undefined') return null;
-    const profile = localStorage.getItem('fitscan_profile');
-    return profile ? JSON.parse(profile) : null;
-  },
+export function saveMeal(meal: MealEntry): void {
+  const meals = getMeals();
+  meals.unshift(meal);
+  localStorage.setItem(MEALS_KEY, JSON.stringify(meals));
+}
 
-  saveProfile: (profile: UserProfile) => {
-    localStorage.setItem('fitscan_profile', JSON.stringify(profile));
-  },
+export function getMeals(): MealEntry[] {
+  if (typeof window === 'undefined') return [];
+  const stored = localStorage.getItem(MEALS_KEY);
+  return stored ? JSON.parse(stored) : [];
+}
 
-  // Badges
-  getBadges: (): Badge[] => {
-    if (typeof window === 'undefined') return [];
-    const badges = localStorage.getItem('fitscan_badges');
-    if (badges) return JSON.parse(badges);
-    
-    // Default badges
-    return [
-      { id: '1', name: 'First Scan', description: 'Complete your first meal scan', icon: 'Camera', unlocked: false },
-      { id: '2', name: 'Week Warrior', description: 'Track meals for 7 days straight', icon: 'Trophy', unlocked: false },
-      { id: '3', name: 'Calorie Master', description: 'Hit your calorie goal 5 times', icon: 'Target', unlocked: false },
-      { id: '4', name: 'Protein Power', description: 'Reach 100g protein in a day', icon: 'Zap', unlocked: false },
-      { id: '5', name: 'Healthy Streak', description: 'Log 30 meals', icon: 'Award', unlocked: false },
-    ];
-  },
+export function deleteMeal(id: string): void {
+  const meals = getMeals().filter(meal => meal.id !== id);
+  localStorage.setItem(MEALS_KEY, JSON.stringify(meals));
+}
 
-  saveBadges: (badges: Badge[]) => {
-    localStorage.setItem('fitscan_badges', JSON.stringify(badges));
-  },
+export function getTodayCalories(): number {
+  const today = new Date().toLocaleDateString('pt-BR');
+  const meals = getMeals();
+  return meals
+    .filter(meal => meal.date === today)
+    .reduce((sum, meal) => sum + meal.calories, 0);
+}
 
-  unlockBadge: (badgeId: string) => {
-    const badges = storage.getBadges();
-    const badge = badges.find(b => b.id === badgeId);
-    if (badge && !badge.unlocked) {
-      badge.unlocked = true;
-      badge.unlockedAt = new Date();
-      storage.saveBadges(badges);
-      return badge;
-    }
-    return null;
-  },
+export function getWeeklyData(): { day: string; calories: number }[] {
+  const meals = getMeals();
+  const last7Days = Array.from({ length: 7 }, (_, i) => {
+    const date = new Date();
+    date.setDate(date.getDate() - i);
+    return date.toLocaleDateString('pt-BR');
+  }).reverse();
 
-  // Daily Stats
-  getDailyStats: (): DailyStats[] => {
-    if (typeof window === 'undefined') return [];
-    const stats = localStorage.getItem('fitscan_daily_stats');
-    return stats ? JSON.parse(stats) : [];
-  },
+  return last7Days.map(date => {
+    const dayMeals = meals.filter(meal => meal.date === date);
+    const calories = dayMeals.reduce((sum, meal) => sum + meal.calories, 0);
+    const dayName = new Date(date.split('/').reverse().join('-')).toLocaleDateString('pt-BR', { weekday: 'short' });
+    return { day: dayName, calories };
+  });
+}
 
-  updateDailyStats: (meal: MealAnalysis) => {
-    const stats = storage.getDailyStats();
-    const today = new Date().toISOString().split('T')[0];
-    
-    let todayStats = stats.find(s => s.date === today);
-    if (!todayStats) {
-      todayStats = {
-        date: today,
-        totalCalories: 0,
-        totalProtein: 0,
-        totalCarbs: 0,
-        totalFat: 0,
-        mealsCount: 0,
-      };
-      stats.push(todayStats);
-    }
+export function saveProfile(profile: UserProfile): void {
+  localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+}
 
-    todayStats.totalCalories += meal.calories;
-    todayStats.totalProtein += meal.protein;
-    todayStats.totalCarbs += meal.carbs;
-    todayStats.totalFat += meal.fat;
-    todayStats.mealsCount += 1;
-
-    localStorage.setItem('fitscan_daily_stats', JSON.stringify(stats));
-  },
-};
+export function getProfile(): UserProfile {
+  if (typeof window === 'undefined') {
+    return {
+      name: 'Usuário',
+      dailyCalorieGoal: 2000,
+      weight: 70,
+      height: 170,
+      age: 25,
+    };
+  }
+  const stored = localStorage.getItem(PROFILE_KEY);
+  return stored ? JSON.parse(stored) : {
+    name: 'Usuário',
+    dailyCalorieGoal: 2000,
+    weight: 70,
+    height: 170,
+    age: 25,
+  };
+}
